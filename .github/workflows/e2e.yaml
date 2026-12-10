@@ -45,10 +45,14 @@ jobs:
             packager-nfpm plugin-template"
           for r in $repos; do
             git clone "https://github.com/SemRels/$r.git" "$r"
-            if git -C "$r" show-ref --verify --quiet refs/remotes/origin/feat/dry-run-plugin-contract; then
-              git -C "$r" checkout feat/dry-run-plugin-contract
-            elif git -C "$r" show-ref --verify --quiet refs/remotes/origin/feat/dry-run-contract; then
-              git -C "$r" checkout feat/dry-run-contract
+            if [[ "${GITHUB_EVENT_NAME:-}" == "pull_request" && "${GITHUB_HEAD_REF:-}" == "feat/dry-run-contract" ]]; then
+              integration_ref=feat/dry-run-contract
+              if [[ "$r" == "semrel" ]]; then
+                integration_ref=feat/dry-run-plugin-contract
+              fi
+              if git -C "$r" show-ref --verify --quiet "refs/remotes/origin/$integration_ref"; then
+                git -C "$r" checkout --detach "origin/$integration_ref"
+              fi
             fi
           done
 

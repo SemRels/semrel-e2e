@@ -141,9 +141,6 @@ ALL_PLUGINS=(
 
 for p in "${ALL_PLUGINS[@]}"; do
   pdir="$WORKSPACE_ROOT/$p"
-  if [[ ! -d "$pdir" ]]; then
-    continue
-  fi
   if [[ -f "$pdir/schema/v1.json" ]] && grep -q '"x-semrel-dry-run"[[:space:]]*:[[:space:]]*true' "$pdir/schema/v1.json"; then
     ok "$p/schema/v1.json declares x-semrel-dry-run: true"
   else
