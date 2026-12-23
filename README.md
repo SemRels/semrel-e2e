@@ -18,8 +18,9 @@ Each `scenarios/<NN-name>/run.sh`:
    no registry, no `~/.semrel/plugins`, no network install;
 2. creates a fresh throwaway git repository under `.work/`, seeds it with
    commits and fixture files;
-3. runs a **real** `semrel release` (or the plugin binary directly, see
-   below) -- real tags, real file edits, real git pushes to local remotes;
+3. runs a **real** `semrel release` with a `.semrel.yaml` (or, for plugins
+   no release phase calls on its own, `semrel plugin call`, see below) --
+   real tags, real file edits, real git pushes to local remotes;
 4. asserts on the result (tags created/absent, file contents, changelog
    text, requests received by a local mock server, ...).
 
@@ -47,15 +48,60 @@ Env vars:
   (otherwise they're cached under `.bin/` between runs)
 - `SEMREL_E2E_WORKDIR=/some/path` -- where scenario fixture repos are created
   (default: `.work/`, gitignored)
+- `SEMREL_E2E_WORKSPACE=/some/path` -- directory holding the `semrel` and
+  plugin checkouts (default: the parent directory of this repo)
+- `SEMREL_E2E_REPO_SUFFIX=-grpc` -- prefer `<repo><suffix>` checkouts over
+  `<repo>`, e.g. for a directory of `<repo>-grpc` worktrees
 
-As of the last full run: **22 passed, 3 skipped (no external credentials
-available), 0 failed** -- see "Known issues found by this suite" below for
-what it took to get there, and "Still not covered" for the 3 remaining
-skips and exactly what would close them.
+As of the last full run (gRPC core + plugins, `nfpm` installed): **24
+passed, 3 skipped (no external credentials available), 0 failed** -- see
+"Known issues found by this suite" below for what it took to get there,
+and "Still not covered" for the 3 remaining skips and exactly what would
+close them.
+
+## Plugin protocol: gRPC only
+
+semrel talks to plugins only over the gRPC plugin protocol
+([ADR-001](https://github.com/SemRels/semrel/blob/main/docs/adr/ADR-001-grpc-plugin-transport.md),
+hashicorp/go-plugin). **The suite needs a semrel core and plugins with gRPC
+plugin support** ([SemRels/semrel#432](https://github.com/SemRels/semrel/pull/432)
+and the plugin PRs tracked in
+[SemRels/semrel#431](https://github.com/SemRels/semrel/issues/431));
+`build_semrel` fails fast if the core has no `semrel plugin call` command.
+Plugins are never run with `SEMREL_*` env vars anymore: started directly, a
+plugin binary only answers `--version`/`--info` and otherwise exits 2.
+
+Scenarios reach plugins in one of two ways:
+
+- `semrel release` with a `.semrel.yaml` (`plugins:` entries with `name`,
+  `path`, `phase`, `args`) -- the normal path. Plugin settings travel as
+  `args:` in the gRPC `ReleaseContext.config`, the release context
+  (version, tag, changelog, commits, dry-run) as `ReleaseContext` fields.
+- `semrel plugin call <path> --phase <phase> --version X --arg key=value ...`
+  (helper `plugin_call` in `scripts/common.sh`) -- starts the plugin through
+  the core and calls the RPC a release would call for that phase. Used by
+  scenarios 10, 11 and 20 (publishers/packager on their own, without a full
+  release around them).
+
+`SEMREL_PLUGIN_<KEY>` env vars are still a valid *settings* source for a
+plugin (after `args:`), so names like `SEMREL_PLUGIN_BASE_URL` in scenario
+comments refer to the setting `base_url`.
+
+In CI (`.github/workflows/e2e.yaml`) every sibling repo is checked out at
+`feat/grpc-plugin-transport` while that branch exists -- the open gRPC
+transport PRs -- and at its default branch otherwise, so the workflow falls
+back to `main` on its own once those PRs are merged. Locally, point the
+suite at gRPC-capable checkouts, e.g.:
+
+```bash
+SEMREL_E2E_WORKSPACE=/path/to/worktrees SEMREL_E2E_REPO_SUFFIX=-grpc \
+  SEMREL_E2E_REBUILD=1 ./scripts/run-all.sh
+```
 
 ## Real execution, safe by default
 
-Every scenario runs real code against real git repos -- no `--dry-run`. To
+Every scenario runs real code against real git repos -- no `--dry-run`
+(except the dry-run checks in 12 and 27). To
 keep that safe without needing production credentials on every run,
 scenarios split into two groups:
 
@@ -94,9 +140,9 @@ failure.
 | Updater | 02, 03, 04, 05, 16, 23, 26 | every updater plugin in the workspace, including generic glob/regex replacement with assertions (26) |
 | Generator | 02, 08, 24, 26 | changelog-md, changelog-html, release-notes, `commit_changelog: false` handoff, and exec-generated notes |
 | Hook | 09, 14\*, 18, 19, 26 | gitplugin, exec, slack/teams/matrix/jira (local mock), email (local SMTP), slack (14, opt-in real) |
-| Publisher | 10, 20\* | generic-http (local mock, real); oci (20, opt-in real -- needs a trusted registry, see below) |
-| Packager | 11 | nfpm; real, needs `nfpm` on PATH (`go install`-able, see below) |
-| Analyzer | 12 | best-effort smoke test, see scenario header -- not wired into `semrel release` yet |
+| Publisher | 10, 20\* | generic-http (local mock, real, via `semrel plugin call`); oci (20, opt-in real -- needs a trusted registry, see below) |
+| Packager | 11 | nfpm via `semrel plugin call`; real, needs `nfpm` on PATH (`go install`-able, see below) |
+| Analyzer | 12 | `analyzer` phase of `semrel release --dry-run`; asserts each plugin's AnalyzeCommits decision |
 | Core config | 15, 16, 21, 22, 23 | prerelease channels, workspace independent/lockstep, version_ceiling, tag_exists_strategy |
 | Core CLI | 25, 27 | lint, commitlint, doctor, config init/show/validate/set, migrate, and full `--dry-run` plugin conformance (27) |
 

@@ -7,7 +7,6 @@
 set -euo pipefail
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/../../scripts/common.sh"
 
-export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.26.10}"
 SEMREL_E2E_REBUILD=1 build_semrel
 
 COND_GHA=$(SEMREL_E2E_REBUILD=1 build_plugin condition-github-actions condition-github-actions)
@@ -140,7 +139,7 @@ ALL_PLUGINS=(
 )
 
 for p in "${ALL_PLUGINS[@]}"; do
-  pdir="$WORKSPACE_ROOT/$p"
+  pdir="$(resolve_repo_dir "$p")"
   if [[ -f "$pdir/schema/v1.json" ]] && grep -q '"x-semrel-dry-run"[[:space:]]*:[[:space:]]*true' "$pdir/schema/v1.json"; then
     ok "$p/schema/v1.json declares x-semrel-dry-run: true"
   else
