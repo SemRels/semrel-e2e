@@ -63,9 +63,8 @@ close them.
 
 semrel talks to plugins only over the gRPC plugin protocol
 ([ADR-001](https://github.com/SemRels/semrel/blob/main/docs/adr/ADR-001-grpc-plugin-transport.md),
-hashicorp/go-plugin). **The suite needs a semrel core and plugins with gRPC
-plugin support** ([SemRels/semrel#432](https://github.com/SemRels/semrel/pull/432)
-and the plugin PRs tracked in
+hashicorp/go-plugin). **The suite needs semrel 0.33.0 or later and plugins with gRPC
+plugin support** (plugin PRs tracked in
 [SemRels/semrel#431](https://github.com/SemRels/semrel/issues/431));
 `build_semrel` fails fast if the core has no `semrel plugin call` command.
 Plugins are never run with `SEMREL_*` env vars anymore: started directly, a

@@ -62,7 +62,7 @@ build_semrel() {
 # protocol, so an older core can't drive any scenario.
 require_grpc_core() {
   if ! "$SEMREL_BIN" plugin call --help >/dev/null 2>&1; then
-    echo "semrel at $SEMREL_BIN has no 'plugin call' command: the e2e suite needs a semrel core with gRPC plugin support (SemRels/semrel#432)" >&2
+    echo "semrel at $SEMREL_BIN has no 'plugin call' command: the e2e suite needs semrel 0.33.0 or later" >&2
     exit 1
   fi
 }
